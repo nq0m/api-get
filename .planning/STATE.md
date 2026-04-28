@@ -6,14 +6,14 @@
 
 ## Current Position
 **Phase**: 1 (Core Hygiene & HamQSL Integration)
-**Plan**: 02 (01-01 complete, starting 01-02)
+**Plan**: 03 (01-01, 01-02 complete, starting 01-03)
 **Status**: In progress
-**Progress**: ▓░░░░░░░░░ 25%
+**Progress**: ▓▓░░░░░░░░ 50%
 
 ## Performance Metrics
 - Phases completed: 0/1
-- Plans completed: 1/4
-- Requirements met: 2/12 (CORE-03, CORE-05)
+- Plans completed: 2/4
+- Requirements met: 4/12 (CORE-01, CORE-02, CORE-03, CORE-05)
 
 ## Accumulated Context
 ### Key Decisions
@@ -25,11 +25,15 @@
 - Use HTTPClient interface for testability (allows mock injection in tests)
 - Store cache in os.UserCacheDir()/api-get per CORE-05
 - 3-hour TTL for HamQSL data, no caching for OpenRouter (on-demand refresh)
+- Use internal/client.HTTPClient instead of local interface (better reuse)
+- Split OpenRouter() (logic) from RunOpenRouter() (I/O) for testability
+- Strip ANSI codes per T-01-04 threat mitigation
+- Print directly to stdout/stderr per CORE-01/CORE-02
 
 ### Todos
 - [x] Plan Phase 1 via `/gsd-plan-phase 1`
 - [x] Complete Plan 01-01: Shared infrastructure (HTTP client, cache)
-- [ ] Execute Plan 01-02: OpenRouter core fixes (output, error routing)
+- [x] Complete Plan 01-02: OpenRouter core fixes (output, error routing)
 - [ ] Execute Plan 01-03: HamQSL core (flag parsing, XML parsing)
 - [ ] Execute Plan 01-04: HamQSL output formatting & integration
 
@@ -38,8 +42,8 @@ None currently
 
 ## Session Continuity
 - Last updated: 2026-04-28
-- Last session: Completed Plan 01-01 (HTTP client and cache infrastructure)
-- Next step: Execute Plan 01-02 (OpenRouter core fixes)
+- Last session: Completed Plan 01-02 (OpenRouter core fixes)
+- Next step: Execute Plan 01-03 (HamQSL core - flag parsing, XML parsing)
 
 ---
-*Last updated: 2026-04-28 after Plan 01-01 completion*
+*Last updated: 2026-04-28 after Plan 01-02 completion*
