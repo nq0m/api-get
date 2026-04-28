@@ -5,6 +5,8 @@ import (
 	"os"
 
 	"api-get/cmd"
+	"api-get/internal/cache"
+	"api-get/internal/client"
 )
 
 func main() {
@@ -17,9 +19,16 @@ func main() {
 	function := os.Args[1]
 	args := os.Args[2:]
 
+	// Create shared dependencies
+	httpClient := client.NewDefaultClient()
+	cache, _ := cache.NewCache()
+
 	switch function {
 	case "openrouter":
 		cmd.RunOpenRouter(args)
+	case "hamqsl":
+		hamqslCmd := cmd.NewHamQSLCommand(httpClient, cache)
+		hamqslCmd.Run(args)
 	case "help":
 		fmt.Println("Usage: api-get <function> [options]")
 		fmt.Println("Available functions:")
