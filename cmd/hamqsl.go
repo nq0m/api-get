@@ -2,8 +2,8 @@
 package cmd
 
 import (
-	"flag"
 	"encoding/xml"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -14,12 +14,12 @@ import (
 
 // HamQSLCommand handles the hamqsl subcommand.
 type HamQSLCommand struct {
-	client HTTPClient
+	client client.HTTPClient
 	cache  *cache.Cache
 }
 
 // NewHamQSLCommand creates a new HamQSLCommand.
-func NewHamQSLCommand(c HTTPClient, cache *cache.Cache) *HamQSLCommand {
+func NewHamQSLCommand(c client.HTTPClient, cache *cache.Cache) *HamQSLCommand {
 	return &HamQSLCommand{
 		client: c,
 		cache:  cache,

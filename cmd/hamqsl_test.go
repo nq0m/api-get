@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"api-get/internal/cache"
-	"api-get/internal/client"
 )
 
 // mockHTTPClient implements client.HTTPClient for testing
