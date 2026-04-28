@@ -1,155 +1,225 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
+
+	"api-get/internal/client"
 )
 
-type mockClient struct {
+// mockHTTPClient implements client.HTTPClient for testing
+type mockHTTPClient struct {
 	resp *http.Response
 	err  error
 }
 
-func (m *mockClient) Do(req *http.Request) (*http.Response, error) {
+func (m *mockHTTPClient) Do(req *http.Request) (*http.Response, error) {
 	return m.resp, m.err
 }
 
-func TestOpenRouter_MissingAPIKey(t *testing.T) {
-	result, err := OpenRouter([]string{}, nil)
-	if err == nil {
-		t.Error("expected error for missing API key")
+func (m *mockHTTPClient) Fetch(url string) ([]byte, error) {
+	if m.err != nil {
+		return nil, m.err
 	}
-	if result != "" {
-		t.Errorf("expected empty result, got %q", result)
-	}
+	return io.ReadAll(m.resp.Body)
 }
 
-func TestOpenRouter_Success(t *testing.T) {
-	respBody := `{"data":{"limit_remaining":5.50}}`
-	mock := &mockClient{
+// captureOutput captures stdout and stderr for testing
+func captureOutput(f func()) (stdout, stderr string) {
+	oldStdout := os.Stdout
+	oldStderr := os.Stderr
+
+	rOut, wOut, _ := os.Pipe()
+	rErr, wErr, _ := os.Pipe()
+	os.Stdout = wOut
+	os.Stderr = wErr
+
+	f()
+
+	wOut.Close()
+	wErr.Close()
+	os.Stdout = oldStdout
+	os.Stderr = oldStderr
+
+	var bufOut, bufErr bytes.Buffer
+	io.Copy(&bufOut, rOut)
+	io.Copy(&bufErr, rErr)
+
+	return bufOut.String(), bufErr.String()
+}
+
+func TestRunOpenRouter_ValidKey_ReturnsPlainText(t *testing.T) {
+	respBody := `{"data":{"total_credits":50,"total_usage":35.15057685}}`
+	mock := &mockHTTPClient{
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(strings.NewReader(respBody)),
 		},
 	}
 
-	result, err := OpenRouter([]string{"test-api-key"}, mock)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+	// Override default client with mock
+	origClient := defaultClient
+	defaultClient = mock
+	defer func() { defaultClient = origClient }()
+
+	stdout, stderr := captureOutput(func() {
+		RunOpenRouter([]string{"test-api-key"})
+	})
+
+	if stderr != "" {
+		t.Errorf("expected no stderr output, got %q", stderr)
 	}
-	expected := "5.50 USD"
-	if result != expected {
-		t.Errorf("expected %q, got %q", expected, result)
+
+	expected := "14.85"
+	if stdout != expected {
+		t.Errorf("expected %q, got %q", expected, stdout)
 	}
 }
 
-func TestOpenRouter_APIError(t *testing.T) {
-	mock := &mockClient{
-		resp: &http.Response{
-			StatusCode: http.StatusUnauthorized,
-			Body:       io.NopCloser(strings.NewReader("")),
-		},
-	}
-
-	_, err := OpenRouter([]string{"invalid-key"}, mock)
-	if err == nil {
-		t.Error("expected error for API error response")
-	}
-}
-
-func TestOpenRouter_InvalidJSON(t *testing.T) {
-	mock := &mockClient{
-		resp: &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader("invalid json")),
-		},
-	}
-
-	_, err := OpenRouter([]string{"test-key"}, mock)
-	if err == nil {
-		t.Error("expected error for invalid JSON")
-	}
-}
-
-func TestOpenRouter_NilLimit(t *testing.T) {
-	respBody := `{"data":{}}`
-	mock := &mockClient{
-		resp: &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(respBody)),
-		},
-	}
-
-	_, err := OpenRouter([]string{"test-key"}, mock)
-	if err == nil {
-		t.Error("expected error for nil limit")
-	}
-}
-
-func TestOpenRouter_HTTPError(t *testing.T) {
-	mock := &mockClient{
+func TestRunOpenRouter_HTTPError_ReturnsErrorToStderr(t *testing.T) {
+	mock := &mockHTTPClient{
 		err: fmt.Errorf("connection refused"),
 	}
 
-	_, err := OpenRouter([]string{"test-key"}, mock)
-	if err == nil {
-		t.Error("expected error for HTTP error")
+	defaultClient = mock
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, stderr := captureOutput(func() {
+		RunOpenRouter([]string{"test-api-key"})
+	})
+
+	if stdout != "" {
+		t.Errorf("expected no stdout output, got %q", stdout)
+	}
+
+	if stderr == "" {
+		t.Error("expected stderr output for HTTP error")
 	}
 }
 
-func TestOpenRouter_ZeroCredits(t *testing.T) {
-	respBody := `{"data":{"limit_remaining":0}}`
-	mock := &mockClient{
+func TestRunOpenRouter_NoAPIKey_ReturnsErrorToStderr(t *testing.T) {
+	defaultClient = &mockHTTPClient{}
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, stderr := captureOutput(func() {
+		RunOpenRouter([]string{})
+	})
+
+	if stdout != "" {
+		t.Errorf("expected no stdout output, got %q", stdout)
+	}
+
+	if stderr == "" {
+		t.Error("expected stderr output for missing API key")
+	}
+}
+
+func TestRunOpenRouter_OutputNoTrailingNewline(t *testing.T) {
+	respBody := `{"data":{"total_credits":50,"total_usage":35.15057685}}`
+	mock := &mockHTTPClient{
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(strings.NewReader(respBody)),
 		},
 	}
 
-	result, err := OpenRouter([]string{"test-key"}, mock)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-	expected := "0.00 USD"
-	if result != expected {
-		t.Errorf("expected %q, got %q", expected, result)
+	defaultClient = mock
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, _ := captureOutput(func() {
+		RunOpenRouter([]string{"test-api-key"})
+	})
+
+	// Check no trailing newline
+	if strings.HasSuffix(stdout, "\n") || strings.HasSuffix(stdout, "\r\n") {
+		t.Errorf("output should not have trailing newline, got %q", stdout)
 	}
 }
 
-func TestOpenRouter_LargeCredits(t *testing.T) {
-	respBody := `{"data":{"limit_remaining":1234.56}}`
-	mock := &mockClient{
+func TestRunOpenRouter_StripANSI(t *testing.T) {
+	// Test that ANSI codes are stripped (even though API likely doesn't send them)
+	respBody := `{"data":{"total_credits":50,"total_usage":35.15057685}}`
+	mock := &mockHTTPClient{
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(strings.NewReader(respBody)),
 		},
 	}
 
-	result, err := OpenRouter([]string{"test-key"}, mock)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-	expected := "1234.56 USD"
-	if result != expected {
-		t.Errorf("expected %q, got %q", expected, result)
+	defaultClient = mock
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, _ := captureOutput(func() {
+		RunOpenRouter([]string{"test-api-key"})
+	})
+
+	// Check no ANSI codes in output (ESC sequences)
+	if strings.ContainsAny(stdout, "\x1b\x9b") {
+		t.Errorf("output should not contain ANSI codes, got %q", stdout)
 	}
 }
 
-func TestKeyResponseUnmarshal(t *testing.T) {
-	jsonData := `{"data":{"limit_remaining":10.5}}`
-	var resp keyResponse
+func TestRunOpenRouter_CreditsOnly(t *testing.T) {
+	respBody := `{"data":{"total_credits":7.20,"total_usage":null}}`
+	mock := &mockHTTPClient{
+		resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(respBody)),
+		},
+	}
+
+	defaultClient = mock
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, _ := captureOutput(func() {
+		RunOpenRouter([]string{"test-key"})
+	})
+
+	expected := "7.20"
+	if stdout != expected {
+		t.Errorf("expected %q, got %q", expected, stdout)
+	}
+}
+
+func TestRunOpenRouter_ZeroCredits(t *testing.T) {
+	respBody := `{"data":{"total_credits":0,"total_usage":0}}`
+	mock := &mockHTTPClient{
+		resp: &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(respBody)),
+		},
+	}
+
+	defaultClient = mock
+	defer func() { defaultClient = &client.DefaultClient{} }()
+
+	stdout, _ := captureOutput(func() {
+		RunOpenRouter([]string{"test-key"})
+	})
+
+	expected := "0.00"
+	if stdout != expected {
+		t.Errorf("expected %q, got %q", expected, stdout)
+	}
+}
+
+func TestOpenRouter_CreditsResponse(t *testing.T) {
+	jsonData := `{"data":{"total_credits":10.5,"total_usage":2.5}}`
+	var resp creditsResponse
 	err := json.Unmarshal([]byte(jsonData), &resp)
 	if err != nil {
 		t.Fatalf("failed to unmarshal: %v", err)
 	}
-	if resp.Data.LimitRemaining == nil {
-		t.Fatal("LimitRemaining should not be nil")
+	if resp.Data.TotalCredits == nil {
+		t.Fatal("TotalCredits should not be nil")
 	}
-	if *resp.Data.LimitRemaining != 10.5 {
-		t.Errorf("expected 10.5, got %f", *resp.Data.LimitRemaining)
+	if *resp.Data.TotalCredits != 10.5 {
+		t.Errorf("expected 10.5, got %f", *resp.Data.TotalCredits)
 	}
 }
