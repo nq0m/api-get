@@ -2,18 +2,18 @@
 
 ## Project Reference
 **Core Value**: Easily surface API data in Conky with minimal fuss — one command, plain text output
-**Current Focus**: Phase 1 (Core Hygiene & HamQSL Integration) execution
+**Current Focus**: Phase 1 (Core Hygiene & HamQSL Integration) complete
 
 ## Current Position
 **Phase**: 1 (Core Hygiene & HamQSL Integration)
-**Plan**: 04 (01-01, 01-02, 01-03 complete, starting 01-04)
-**Status**: In progress
-**Progress**: ▓▓▓░░░░░░░ 75%
+**Plan**: Complete (all 4 plans done)
+**Status**: Complete
+**Progress**: ▓▓▓▓▓░░░░░ 100%
 
 ## Performance Metrics
-- Phases completed: 0/1
-- Plans completed: 3/4
-- Requirements met: 8/12 (CORE-01, CORE-02, CORE-03, CORE-05, HAMQ-01, HAMQ-02, HAMQ-03, HAMQ-06)
+- Phases completed: 0/1 (Phase 1 in progress)
+- Plans completed: 4/4
+- Requirements met: 12/12 (all v1 requirements)
 
 ## Accumulated Context
 ### Key Decisions
@@ -34,21 +34,24 @@
 - Cache HamQSL XML with 3-hour TTL per CORE-05
 - Default empty values to "0" per D-16
 - Add Fetch method to HTTPClient interface for reuse
+- Use fmt.Sprintf with width specifiers for Conky alignment (D-05 to D-07)
+- Register subcommand in main.go with shared HTTPClient and Cache instances
+- Create mockCache for testing cache behavior
 
 ### Todos
 - [x] Plan Phase 1 via `/gsd-plan-phase 1`
 - [x] Complete Plan 01-01: Shared infrastructure (HTTP client, cache)
 - [x] Complete Plan 01-02: OpenRouter core fixes (output, error routing)
 - [x] Complete Plan 01-03: HamQSL core (flag parsing, XML parsing)
-- [ ] Execute Plan 01-04: HamQSL output formatting & integration
+- [x] Complete Plan 01-04: HamQSL output formatting & integration
 
 ### Blockers
 None currently
 
 ## Session Continuity
 - Last updated: 2026-04-28
-- Last session: Completed Plan 01-03 (HamQSL core - flag parsing, XML parsing)
-- Next step: Execute Plan 01-04 (HamQSL output formatting & integration)
+- Last session: Completed Plan 01-04 (HamQSL output formatting & integration)
+- Next step: Phase 1 complete - ready for v2 planning or release
 
 ---
-*Last updated: 2026-04-28 after Plan 01-03 completion*
+*Last updated: 2026-04-28 after Phase 1 completion*

@@ -38,7 +38,7 @@ Plans:
 - [x] 01-01-PLAN.md — Shared infrastructure (HTTP client, cache)
 - [x] 01-02-PLAN.md — OpenRouter core fixes (output, error routing)
 - [x] 01-03-PLAN.md — HamQSL core (flag parsing, XML parsing)
-- [ ] 01-04-PLAN.md — HamQSL output formatting & integration
+- [x] 01-04-PLAN.md — HamQSL output formatting & integration
 
 **UI hint:** no
 
@@ -46,10 +46,11 @@ Plans:
 
 ## Phase Progression
 
-- [ ] **Phase 1** — Current: In progress (3/4 plans complete)
-  - Next: Execute Plan 01-04 (HamQSL output formatting & integration)
+- [x] **Phase 1** — Complete (all 4 plans done, 12/12 requirements met)
+  - Ready for v2 planning (HAMQ-04 X-ray, HAMQ-05 Sunspots deferred)
+  - Or ready for v1 release
 
 ---
 
 *Roadmap created: 2026-04-28*
-*Last updated: 2026-04-28 after Plan 01-03 completion*
+*Last updated: 2026-04-28 after Phase 1 completion*
