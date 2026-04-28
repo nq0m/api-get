@@ -6,14 +6,14 @@
 
 ## Current Position
 **Phase**: 1 (Core Hygiene & HamQSL Integration)
-**Plan**: 03 (01-01, 01-02 complete, starting 01-03)
+**Plan**: 04 (01-01, 01-02, 01-03 complete, starting 01-04)
 **Status**: In progress
-**Progress**: ▓▓░░░░░░░░ 50%
+**Progress**: ▓▓▓░░░░░░░ 75%
 
 ## Performance Metrics
 - Phases completed: 0/1
-- Plans completed: 2/4
-- Requirements met: 4/12 (CORE-01, CORE-02, CORE-03, CORE-05)
+- Plans completed: 3/4
+- Requirements met: 8/12 (CORE-01, CORE-02, CORE-03, CORE-05, HAMQ-01, HAMQ-02, HAMQ-03, HAMQ-06)
 
 ## Accumulated Context
 ### Key Decisions
@@ -29,12 +29,17 @@
 - Split OpenRouter() (logic) from RunOpenRouter() (I/O) for testability
 - Strip ANSI codes per T-01-04 threat mitigation
 - Print directly to stdout/stderr per CORE-01/CORE-02
+- Use flag.FlagSet for subcommand flag parsing per D-02
+- Single flag validation - exactly one required per D-03
+- Cache HamQSL XML with 3-hour TTL per CORE-05
+- Default empty values to "0" per D-16
+- Add Fetch method to HTTPClient interface for reuse
 
 ### Todos
 - [x] Plan Phase 1 via `/gsd-plan-phase 1`
 - [x] Complete Plan 01-01: Shared infrastructure (HTTP client, cache)
 - [x] Complete Plan 01-02: OpenRouter core fixes (output, error routing)
-- [ ] Execute Plan 01-03: HamQSL core (flag parsing, XML parsing)
+- [x] Complete Plan 01-03: HamQSL core (flag parsing, XML parsing)
 - [ ] Execute Plan 01-04: HamQSL output formatting & integration
 
 ### Blockers
@@ -42,8 +47,8 @@ None currently
 
 ## Session Continuity
 - Last updated: 2026-04-28
-- Last session: Completed Plan 01-02 (OpenRouter core fixes)
-- Next step: Execute Plan 01-03 (HamQSL core - flag parsing, XML parsing)
+- Last session: Completed Plan 01-03 (HamQSL core - flag parsing, XML parsing)
+- Next step: Execute Plan 01-04 (HamQSL output formatting & integration)
 
 ---
-*Last updated: 2026-04-28 after Plan 01-02 completion*
+*Last updated: 2026-04-28 after Plan 01-03 completion*
