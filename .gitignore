@@ -28,6 +28,9 @@ go.work.sum
 # env file
 .env
 
+# GSD planning docs (not tracked in git)
+.planning/
+
 # Editor/IDE
 # .idea/
 # .vscode/
