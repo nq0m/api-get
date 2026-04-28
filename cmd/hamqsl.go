@@ -117,24 +117,27 @@ func parseSolarData(data []byte) (*SolarData, error) {
 
 // outputMetric prints the selected metric to stdout.
 func (h *HamQSLCommand) outputMetric(data *SolarData, metric string) {
-	var value string
 	switch metric {
 	case "sfi":
-		value = data.SFI
+		value := data.SFI
+		if value == "" {
+			value = "0"
+		}
+		fmt.Print(value)
 	case "kindex":
-		value = data.KIndex
+		value := data.KIndex
+		if value == "" {
+			value = "0"
+		}
+		fmt.Print(value)
 	case "aindex":
-		value = data.AIndex
+		value := data.AIndex
+		if value == "" {
+			value = "0"
+		}
+		fmt.Print(value)
 	default:
 		fmt.Fprint(os.Stderr, "Error: unknown metric")
 		os.Exit(1)
 	}
-
-	// Default to "0" if value is empty
-	if value == "" {
-		value = "0"
-	}
-
-	// Print without newline per CORE-01
-	fmt.Print(value)
 }

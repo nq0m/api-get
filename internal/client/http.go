@@ -11,6 +11,7 @@ import (
 // This allows for testability by injecting mock implementations.
 type HTTPClient interface {
 	Do(req *http.Request) (*http.Response, error)
+	Fetch(url string) ([]byte, error)
 }
 
 // DefaultClient is the default implementation of HTTPClient.
