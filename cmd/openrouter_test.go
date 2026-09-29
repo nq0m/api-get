@@ -42,14 +42,14 @@ func captureOutput(f func()) (stdout, stderr string) {
 
 	f()
 
-	wOut.Close()
-	wErr.Close()
+	_ = wOut.Close()
+	_ = wErr.Close()
 	os.Stdout = oldStdout
 	os.Stderr = oldStderr
 
 	var bufOut, bufErr bytes.Buffer
-	io.Copy(&bufOut, rOut)
-	io.Copy(&bufErr, rErr)
+	_, _ = io.Copy(&bufOut, rOut)
+	_, _ = io.Copy(&bufErr, rErr)
 
 	return bufOut.String(), bufErr.String()
 }
@@ -69,7 +69,7 @@ func TestRunOpenRouter_ValidKey_ReturnsPlainText(t *testing.T) {
 	defer func() { defaultClient = origClient }()
 
 	stdout, stderr := captureOutput(func() {
-		RunOpenRouter([]string{"test-api-key"})
+		_ = RunOpenRouter([]string{"test-api-key"})
 	})
 
 	if stderr != "" {
@@ -90,16 +90,17 @@ func TestRunOpenRouter_HTTPError_ReturnsErrorToStderr(t *testing.T) {
 	defaultClient = mock
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
-	stdout, stderr := captureOutput(func() {
-		RunOpenRouter([]string{"test-api-key"})
+	var err error
+	stdout, _ := captureOutput(func() {
+		err = RunOpenRouter([]string{"test-api-key"})
 	})
 
 	if stdout != "" {
 		t.Errorf("expected no stdout output, got %q", stdout)
 	}
 
-	if stderr == "" {
-		t.Error("expected stderr output for HTTP error")
+	if err == nil {
+		t.Error("expected error for HTTP error")
 	}
 }
 
@@ -107,16 +108,17 @@ func TestRunOpenRouter_NoAPIKey_ReturnsErrorToStderr(t *testing.T) {
 	defaultClient = &mockHTTPClient{}
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
-	stdout, stderr := captureOutput(func() {
-		RunOpenRouter([]string{})
+	var err error
+	stdout, _ := captureOutput(func() {
+		err = RunOpenRouter([]string{})
 	})
 
 	if stdout != "" {
 		t.Errorf("expected no stdout output, got %q", stdout)
 	}
 
-	if stderr == "" {
-		t.Error("expected stderr output for missing API key")
+	if err == nil {
+		t.Error("expected error for missing API key")
 	}
 }
 
@@ -133,7 +135,7 @@ func TestRunOpenRouter_OutputNoTrailingNewline(t *testing.T) {
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
 	stdout, _ := captureOutput(func() {
-		RunOpenRouter([]string{"test-api-key"})
+		_ = RunOpenRouter([]string{"test-api-key"})
 	})
 
 	// Check no trailing newline
@@ -156,11 +158,11 @@ func TestRunOpenRouter_StripANSI(t *testing.T) {
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
 	stdout, _ := captureOutput(func() {
-		RunOpenRouter([]string{"test-api-key"})
+		_ = RunOpenRouter([]string{"test-api-key"})
 	})
 
 	// Check no ANSI codes in output (ESC sequences)
-	if strings.ContainsAny(stdout, "\x1b\x9b") {
+	if strings.ContainsRune(stdout, '\x1b') || strings.ContainsRune(stdout, '\u009b') {
 		t.Errorf("output should not contain ANSI codes, got %q", stdout)
 	}
 }
@@ -178,7 +180,7 @@ func TestRunOpenRouter_CreditsOnly(t *testing.T) {
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
 	stdout, _ := captureOutput(func() {
-		RunOpenRouter([]string{"test-key"})
+		_ = RunOpenRouter([]string{"test-key"})
 	})
 
 	expected := "7.20"
@@ -200,7 +202,7 @@ func TestRunOpenRouter_ZeroCredits(t *testing.T) {
 	defer func() { defaultClient = &client.DefaultClient{} }()
 
 	stdout, _ := captureOutput(func() {
-		RunOpenRouter([]string{"test-key"})
+		_ = RunOpenRouter([]string{"test-key"})
 	})
 
 	expected := "0.00"

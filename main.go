@@ -21,14 +21,27 @@ func main() {
 
 	// Create shared dependencies
 	httpClient := client.NewDefaultClient()
-	cache, _ := cache.NewCache()
+	fileCache, cacheErr := cache.NewCache()
 
 	switch function {
 	case "openrouter":
-		cmd.RunOpenRouter(args)
+		if err := cmd.RunOpenRouter(args); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
 	case "hamqsl":
-		hamqslCmd := cmd.NewHamQSLCommand(httpClient, cache)
-		hamqslCmd.Run(args)
+		// Pass an untyped nil (not a nil *Cache) so caching is skipped cleanly
+		var store interface {
+			Get(string) ([]byte, error)
+			Put(string, []byte) error
+		}
+		if cacheErr == nil {
+			store = fileCache
+		}
+		if err := cmd.NewHamQSLCommand(httpClient, store).Run(args); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
 	case "help":
 		fmt.Println("Usage: api-get <function> [options]")
 		fmt.Println("Available functions:")

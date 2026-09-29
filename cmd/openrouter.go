@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 
@@ -38,7 +37,7 @@ func OpenRouter(args []string, c client.HTTPClient) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to make request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("API returned status %d", resp.StatusCode)
@@ -65,13 +64,12 @@ func OpenRouter(args []string, c client.HTTPClient) (string, error) {
 	return fmt.Sprintf("%.2f", remaining), nil
 }
 
-// RunOpenRouter executes the openrouter command and prints output directly.
-// This function handles stdout/stderr output per CORE-01 and CORE-02.
-func RunOpenRouter(args []string) {
+// RunOpenRouter executes the openrouter command and prints the value to stdout
+// per CORE-01. Errors are returned for the caller to send to stderr (CORE-02).
+func RunOpenRouter(args []string) error {
 	output, err := OpenRouter(args, nil)
 	if err != nil {
-		fmt.Fprint(os.Stderr, err.Error())
-		os.Exit(1)
+		return err
 	}
 
 	// Strip ANSI codes per T-01-04
@@ -82,6 +80,7 @@ func RunOpenRouter(args []string) {
 
 	// Print to stdout without newline per CORE-01
 	fmt.Print(output)
+	return nil
 }
 
 type creditsResponse struct {

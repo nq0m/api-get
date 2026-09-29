@@ -3,43 +3,49 @@ package cmd
 
 import (
 	"encoding/xml"
+	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 
 	"api-get/internal/cache"
 	"api-get/internal/client"
 )
 
+// cacheStore is the subset of *cache.Cache used by HamQSLCommand.
+type cacheStore interface {
+	Get(key string) ([]byte, error)
+	Put(key string, data []byte) error
+}
+
 // HamQSLCommand handles the hamqsl subcommand.
 type HamQSLCommand struct {
 	client client.HTTPClient
-	cache  *cache.Cache
+	cache  cacheStore
 }
 
-// NewHamQSLCommand creates a new HamQSLCommand.
-func NewHamQSLCommand(c client.HTTPClient, cache *cache.Cache) *HamQSLCommand {
+// NewHamQSLCommand creates a new HamQSLCommand. cache may be nil to disable caching.
+func NewHamQSLCommand(c client.HTTPClient, cache cacheStore) *HamQSLCommand {
 	return &HamQSLCommand{
 		client: c,
 		cache:  cache,
 	}
 }
 
-// Run executes the hamqsl command with the given args.
-func (h *HamQSLCommand) Run(args []string) {
+// Run executes the hamqsl command with the given args and prints the selected
+// value to stdout (no trailing newline). Errors are returned, not printed.
+func (h *HamQSLCommand) Run(args []string) error {
 	fs := flag.NewFlagSet("hamqsl", flag.ContinueOnError)
 	sfi := fs.Bool("sfi", false, "Show SFI (solar flux index)")
 	kindex := fs.Bool("kindex", false, "Show K-index")
 	aindex := fs.Bool("aindex", false, "Show A-index")
 
-	// Override default error handling to use stderr
+	// Capture flag package output so it never reaches stdout
 	var flagErr strings.Builder
 	fs.SetOutput(&flagErr)
 
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprint(os.Stderr, "Error: ", flagErr.String())
-		os.Exit(1)
+		return fmt.Errorf("%s", strings.TrimSpace(flagErr.String()))
 	}
 
 	// Check that exactly one flag is provided
@@ -59,19 +65,21 @@ func (h *HamQSLCommand) Run(args []string) {
 	}
 
 	if flagsSet != 1 {
-		fmt.Fprint(os.Stderr, "Error: exactly one flag required (--sfi, --kindex, or --aindex)\n")
-		os.Exit(1)
+		return errors.New("exactly one flag required (--sfi, --kindex, or --aindex)")
 	}
 
 	// Fetch solar data
 	solarData, err := h.fetchSolarData()
 	if err != nil {
-		fmt.Fprint(os.Stderr, "Error: ", err.Error())
-		os.Exit(1)
+		return err
 	}
 
-	// Output the selected metric
-	h.outputMetric(solarData, selectedMetric)
+	out, err := formatMetric(solarData, selectedMetric)
+	if err != nil {
+		return err
+	}
+	fmt.Print(out)
+	return nil
 }
 
 // fetchSolarData fetches and parses HamQSL solar data.
@@ -85,7 +93,7 @@ func (h *HamQSLCommand) fetchSolarData() (*SolarData, error) {
 	}
 
 	// Fetch from API
-	url := "http://www.hamqsl.com/solarxml.php"
+	url := "https://www.hamqsl.com/solarxml.php"
 	data, err := h.client.Fetch(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch solar data: %w", err)
@@ -101,9 +109,9 @@ func (h *HamQSLCommand) fetchSolarData() (*SolarData, error) {
 
 // SolarData represents the parsed HamQSL XML data.
 type SolarData struct {
-	SFI    string `xml:"solardata>sfi"`
-	KIndex string `xml:"solardata>KIndex"`
-	AIndex string `xml:"solardata>AIndex"`
+	SFI    string `xml:"solardata>solarflux"`
+	KIndex string `xml:"solardata>kindex"`
+	AIndex string `xml:"solardata>aindex"`
 }
 
 // parseSolarData parses XML data into SolarData struct.
@@ -115,29 +123,23 @@ func parseSolarData(data []byte) (*SolarData, error) {
 	return &solarData, nil
 }
 
-// outputMetric prints the selected metric to stdout with fixed-width formatting.
-func (h *HamQSLCommand) outputMetric(data *SolarData, metric string) {
+// formatMetric returns the selected metric with fixed-width formatting.
+func formatMetric(data *SolarData, metric string) (string, error) {
+	var value string
+	var width int
 	switch metric {
 	case "sfi":
-		value := data.SFI
-		if value == "" {
-			value = "0"
-		}
-		fmt.Print(fmt.Sprintf("%3s", value))
+		value, width = data.SFI, 3
 	case "kindex":
-		value := data.KIndex
-		if value == "" {
-			value = "0"
-		}
-		fmt.Print(fmt.Sprintf("%1s", value))
+		value, width = data.KIndex, 1
 	case "aindex":
-		value := data.AIndex
-		if value == "" {
-			value = "0"
-		}
-		fmt.Print(fmt.Sprintf("%3s", value))
+		value, width = data.AIndex, 3
 	default:
-		fmt.Fprint(os.Stderr, "Error: unknown metric")
-		os.Exit(1)
+		return "", errors.New("unknown metric")
 	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = "0"
+	}
+	return fmt.Sprintf("%*s", width, value), nil
 }

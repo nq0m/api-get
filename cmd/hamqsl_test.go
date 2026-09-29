@@ -3,13 +3,12 @@ package cmd
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
-
-	"api-get/internal/cache"
 )
 
 // mockHTTPClient implements client.HTTPClient for testing
@@ -50,10 +49,6 @@ func (m *mockCache) Put(key string, data []byte) error {
 	return nil
 }
 
-func (m *mockCache) ShouldCache(api string) bool {
-	return api != "openrouter"
-}
-
 // captureOutput captures stdout and stderr for testing
 func captureOutputHamQSL(f func()) (stdout, stderr string) {
 	oldStdout := os.Stdout
@@ -66,14 +61,14 @@ func captureOutputHamQSL(f func()) (stdout, stderr string) {
 
 	f()
 
-	wOut.Close()
-	wErr.Close()
+	_ = wOut.Close()
+	_ = wErr.Close()
 	os.Stdout = oldStdout
 	os.Stderr = oldStderr
 
 	var bufOut, bufErr bytes.Buffer
-	io.Copy(&bufOut, rOut)
-	io.Copy(&bufErr, rErr)
+	_, _ = io.Copy(&bufOut, rOut)
+	_, _ = io.Copy(&bufErr, rErr)
 
 	return bufOut.String(), bufErr.String()
 }
@@ -90,17 +85,16 @@ func TestHamQSL_SFI_Flag_Returns3CharWide(t *testing.T) {
 	}
 
 	cmd := NewHamQSLCommand(mock, newMockCache())
+	var err error
 	stdout, stderr := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--sfi"})
+		err = cmd.Run([]string{"--sfi"})
 	})
 
-	if stderr != "" {
-		t.Errorf("expected no stderr, got %q", stderr)
+	if err != nil || stderr != "" {
+		t.Errorf("unexpected error %v / stderr %q", err, stderr)
 	}
-
-	// SFI should be 3-char wide (e.g., "142" or " 142")
-	if !strings.Contains(stdout, "142") {
-		t.Errorf("expected SFI value in output, got %q", stdout)
+	if stdout != "142" {
+		t.Errorf("expected \"142\", got %q", stdout)
 	}
 }
 
@@ -115,12 +109,13 @@ func TestHamQSL_KIndex_Flag_Returns1Char(t *testing.T) {
 	}
 
 	cmd := NewHamQSLCommand(mock, newMockCache())
+	var err error
 	stdout, stderr := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--kindex"})
+		err = cmd.Run([]string{"--kindex"})
 	})
 
-	if stderr != "" {
-		t.Errorf("expected no stderr, got %q", stderr)
+	if err != nil || stderr != "" {
+		t.Errorf("unexpected error %v / stderr %q", err, stderr)
 	}
 
 	if stdout != "2" {
@@ -139,44 +134,51 @@ func TestHamQSL_AIndex_Flag_Returns3CharWide(t *testing.T) {
 	}
 
 	cmd := NewHamQSLCommand(mock, newMockCache())
+	var err error
 	stdout, stderr := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--aindex"})
+		err = cmd.Run([]string{"--aindex"})
 	})
 
-	if stderr != "" {
-		t.Errorf("expected no stderr, got %q", stderr)
+	if err != nil || stderr != "" {
+		t.Errorf("unexpected error %v / stderr %q", err, stderr)
 	}
-
-	// A-index should be 3-char wide
-	if !strings.Contains(stdout, "7") {
-		t.Errorf("expected A-index value in output, got %q", stdout)
+	if stdout != "  7" {
+		t.Errorf("expected \"  7\", got %q", stdout)
 	}
 }
 
 func TestHamQSL_NoFlags_ReturnsErrorToStderr(t *testing.T) {
 	cmd := NewHamQSLCommand(&mockHamQSLClient{}, newMockCache())
-	_, stderr := captureOutputHamQSL(func() {
-		cmd.Run([]string{})
+	var err error
+	stdout, _ := captureOutputHamQSL(func() {
+		err = cmd.Run([]string{})
 	})
 
-	if stderr == "" {
-		t.Error("expected stderr output for no flags")
+	if err == nil {
+		t.Error("expected error for no flags")
+	}
+	if stdout != "" {
+		t.Errorf("expected empty stdout, got %q", stdout)
 	}
 }
 
 func TestHamQSL_CacheHit_ReturnsCachedData(t *testing.T) {
 	// Pre-populate cache
 	c := newMockCache()
-	c.data["hamqsl.xml"] = []byte(`<solar><sfi>150</sfi><KIndex>3</KIndex><AIndex>8</AIndex></solar>`)
+	c.data["hamqsl.xml"] = []byte(`<solar><solardata><solarflux>150</solarflux><aindex> 8</aindex><kindex> 3</kindex></solardata></solar>`)
 
 	mock := &mockHamQSLClient{}
 	cmd := NewHamQSLCommand(mock, c)
 
+	var err error
 	stdout, _ := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--sfi"})
+		err = cmd.Run([]string{"--sfi"})
 	})
 
-	if !strings.Contains(stdout, "150") {
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if stdout != "150" {
 		t.Errorf("expected cached SFI value, got %q", stdout)
 	}
 }
@@ -191,13 +193,21 @@ func TestHamQSL_CacheMiss_FetchesNewData(t *testing.T) {
 		},
 	}
 
-	cmd := NewHamQSLCommand(mock, newMockCache())
+	c := newMockCache()
+	cmd := NewHamQSLCommand(mock, c)
+	var err error
 	stdout, _ := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--sfi"})
+		err = cmd.Run([]string{"--sfi"})
 	})
 
-	if !strings.Contains(stdout, "155") {
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if stdout != "155" {
 		t.Errorf("expected fetched SFI value, got %q", stdout)
+	}
+	if _, ok := c.data["hamqsl.xml"]; !ok {
+		t.Error("expected fetched data to be cached")
 	}
 }
 
@@ -213,23 +223,61 @@ func TestHamQSL_EmptyValue_DefaultsToZero(t *testing.T) {
 
 	cmd := NewHamQSLCommand(mock, newMockCache())
 
-	// Test SFI defaults to "0"
+	// Test SFI defaults to "0", padded to width 3
+	var err error
 	stdout, _ := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--sfi"})
+		err = cmd.Run([]string{"--sfi"})
 	})
 
-	if stdout != "0" {
-		t.Errorf("expected \"0\" for empty SFI, got %q", stdout)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if stdout != "  0" {
+		t.Errorf("expected \"  0\" for empty SFI, got %q", stdout)
 	}
 }
 
 func TestHamQSL_InvalidFlag_ReturnsError(t *testing.T) {
 	cmd := NewHamQSLCommand(&mockHamQSLClient{}, newMockCache())
-	_, stderr := captureOutputHamQSL(func() {
-		cmd.Run([]string{"--invalid"})
+	var err error
+	stdout, _ := captureOutputHamQSL(func() {
+		err = cmd.Run([]string{"--invalid"})
 	})
 
-	if stderr == "" {
-		t.Error("expected stderr output for invalid flag")
+	if err == nil {
+		t.Error("expected error for invalid flag")
+	}
+	if stdout != "" {
+		t.Errorf("expected empty stdout, got %q", stdout)
+	}
+}
+
+func TestHamQSL_FetchError_ReturnsError(t *testing.T) {
+	cmd := NewHamQSLCommand(&mockHamQSLClient{err: errors.New("boom")}, newMockCache())
+	var err error
+	stdout, _ := captureOutputHamQSL(func() {
+		err = cmd.Run([]string{"--sfi"})
+	})
+
+	if err == nil {
+		t.Error("expected error when fetch fails")
+	}
+	if stdout != "" {
+		t.Errorf("expected empty stdout, got %q", stdout)
+	}
+}
+
+func TestHamQSL_RealFeedFormat_TrimsPaddedValues(t *testing.T) {
+	feed := `<?xml version="1.0" encoding="UTF-8" ?><solar><solardata><solarflux>95</solarflux><aindex> 4</aindex><kindex> 0</kindex></solardata></solar>`
+	want := map[string]string{"--sfi": " 95", "--aindex": "  4", "--kindex": "0"}
+	for flag, exp := range want {
+		c := newMockCache()
+		c.data["hamqsl.xml"] = []byte(feed)
+		cmd := NewHamQSLCommand(&mockHamQSLClient{}, c)
+		var err error
+		stdout, _ := captureOutputHamQSL(func() { err = cmd.Run([]string{flag}) })
+		if err != nil || stdout != exp {
+			t.Errorf("%s: expected %q, got %q (err %v)", flag, exp, stdout, err)
+		}
 	}
 }
