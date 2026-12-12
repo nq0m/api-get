@@ -167,7 +167,7 @@ func TestOpenCodeGo_MissingKey_DoesNotRequest(t *testing.T) {
 	}
 }
 
-func TestOpenCodeGo_RequiresExactlyOneWindow(t *testing.T) {
+func TestOpenCodeGo_RejectsInvalidFlagCombinations(t *testing.T) {
 	for name, args := range map[string][]string{
 		"none":             {},
 		"two windows":      {"--weekly", "--monthly"},
