@@ -27,13 +27,15 @@ it before relying on it.
 - `internal/client/` — `HTTPClient` interface (`Do`, `Fetch`) and `DefaultClient` with a 10s timeout.
 - `internal/cache/` — file cache under `os.UserCacheDir()/api-get` with a 3h TTL; `ShouldCache` skips `openrouter`.
 - `.trunk/` — Trunk CLI config plus markdownlint and yamllint settings.
-- `.planning/` — GSD phase notes and research, gitignored (local only; absent in fresh clones).
+- `.planning/` — GSD phase notes and research; these files are tracked in git, so the `.gitignore`
+  entry for `.planning/` does not apply to them (edits there are committed changes, not scratch).
 
 ## Conventions
 
 - Stdlib only; `go.mod` has no `require` block — don't add a dependency for what the stdlib already does.
 - Libraries and `cmd` functions return errors; only `main` and the `Run*` wrappers print. stdout carries
-  the bare value with no trailing newline and ANSI stripped (Conky consumes it); errors and usage go to stderr.
+  the bare value with no trailing newline and ANSI stripped (Conky consumes it); errors go to stderr,
+  as does usage when no subcommand or an unknown one is given (`api-get help` prints usage to stdout).
 - Subcommands are testable through interfaces: tests inject mock `HTTPClient` and cache implementations
   instead of touching the network (see `cmd/hamqsl_test.go`, `cmd/openrouter_test.go`).
 - Test names follow `Test<Command>_<Case>` (e.g. `TestHamQSL_SFI_Flag_Returns3CharWide`).
