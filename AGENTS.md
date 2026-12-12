@@ -1,8 +1,10 @@
 # api-get
 
 Small Go CLI that fetches one piece of API data and prints it to stdout bare, for display in Conky.
-Subcommands: `openrouter <api-key>` (remaining credits) and `hamqsl` (exactly one of `--sfi`,
-`--kindex`, `--aindex`).
+Subcommands: `openrouter <api-key>` (remaining credits), `hamqsl` (exactly one of `--sfi`,
+`--kindex`, `--aindex`), and `opencode-go` (exactly one of `--rolling5h`, `--weekly`, `--monthly`,
+or `--json` for all three; `--field percent|reset|status` picks the value; reads
+`OPENCODE_GO_API_KEY`, falling back to `OPENCODE_API_KEY`).
 
 ## Build / Test / Lint
 
@@ -22,10 +24,10 @@ it before relying on it.
 
 ## Layout
 
-- `main.go` — entry point; dispatches `openrouter` / `hamqsl` / `help`, builds the shared HTTP client and cache.
-- `cmd/` — one file per subcommand (`openrouter.go`, `hamqsl.go`) plus `_test.go` coverage for each.
+- `main.go` — entry point; dispatches `openrouter` / `hamqsl` / `opencode-go` / `help`, builds the shared HTTP client and cache.
+- `cmd/` — one file per subcommand (`openrouter.go`, `hamqsl.go`, `opencode_go.go`) plus `_test.go` coverage for each.
 - `internal/client/` — `HTTPClient` interface (`Do`, `Fetch`) and `DefaultClient` with a 10s timeout.
-- `internal/cache/` — file cache under `os.UserCacheDir()/api-get` with a 3h TTL; `ShouldCache` skips `openrouter`.
+- `internal/cache/` — file cache under `os.UserCacheDir()/api-get` with a 3h TTL; `ShouldCache` skips `openrouter`. `opencode-go` never caches: its values are live account-wide quota windows.
 - `.trunk/` — Trunk CLI config plus markdownlint and yamllint settings.
 - `.planning/` — GSD phase notes and research; these files are tracked in git, so the `.gitignore`
   entry for `.planning/` does not apply to them (edits there are committed changes, not scratch).
