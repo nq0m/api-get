@@ -1,0 +1,41 @@
+# api-get
+
+Small Go CLI that fetches one piece of API data and prints it to stdout bare, for display in Conky.
+Subcommands: `openrouter <api-key>` (remaining credits) and `hamqsl` (exactly one of `--sfi`,
+`--kindex`, `--aindex`).
+
+## Build / Test / Lint
+
+Run from the repo root with a Go toolchain at least as new as the `go 1.26` directive in `go.mod`
+(verified here with Go 1.27.5). No third-party dependencies, and no `.github/workflows` — there is
+no CI, so these local commands are the only gate:
+
+- `go build ./...` — compile every package (`go build -o api-get .` for the binary; `api-get` is gitignored)
+- `go vet ./...`
+- `go test ./...` — `cmd` is the only package with tests today
+- `gofmt -l .` — must print nothing
+
+Lint is configured through Trunk (`.trunk/trunk.yaml` enables golangci-lint2, gofmt, markdownlint,
+prettier, yamllint, checkov, grype, osv-scanner, trufflehog). `trunk check` is the intended runner,
+but the Trunk CLI is not installed on this workstation, so that command is unverified here — install
+it before relying on it.
+
+## Layout
+
+- `main.go` — entry point; dispatches `openrouter` / `hamqsl` / `help`, builds the shared HTTP client and cache.
+- `cmd/` — one file per subcommand (`openrouter.go`, `hamqsl.go`) plus `_test.go` coverage for each.
+- `internal/client/` — `HTTPClient` interface (`Do`, `Fetch`) and `DefaultClient` with a 10s timeout.
+- `internal/cache/` — file cache under `os.UserCacheDir()/api-get` with a 3h TTL; `ShouldCache` skips `openrouter`.
+- `.trunk/` — Trunk CLI config plus markdownlint and yamllint settings.
+- `.planning/` — GSD phase notes and research, gitignored (local only; absent in fresh clones).
+
+## Conventions
+
+- Stdlib only; `go.mod` has no `require` block — don't add a dependency for what the stdlib already does.
+- Libraries and `cmd` functions return errors; only `main` and the `Run*` wrappers print. stdout carries
+  the bare value with no trailing newline and ANSI stripped (Conky consumes it); errors and usage go to stderr.
+- Subcommands are testable through interfaces: tests inject mock `HTTPClient` and cache implementations
+  instead of touching the network (see `cmd/hamqsl_test.go`, `cmd/openrouter_test.go`).
+- Test names follow `Test<Command>_<Case>` (e.g. `TestHamQSL_SFI_Flag_Returns3CharWide`).
+- Commit messages use Conventional Commits with an optional phase scope: `feat(01-04): ...`, `fix: ...`,
+  `chore: ...`, `docs: ...`, `test: ...`.
