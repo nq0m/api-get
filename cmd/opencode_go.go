@@ -8,12 +8,12 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"api-get/internal/client"
+	"api-get/internal/credentials"
 )
 
 const (
@@ -28,8 +28,9 @@ const (
 
 	// openCodeGoAPIKeyEnv is this tool's own variable; openCodeAPIKeyEnv is the
 	// one OpenCode uses for Go, so an existing environment works unchanged.
-	openCodeGoAPIKeyEnv = "OPENCODE_GO_API_KEY"
-	openCodeAPIKeyEnv   = "OPENCODE_API_KEY"
+	// Both are resolved from the environment first, then the config file.
+	openCodeGoAPIKeyEnv = credentials.OpenCodeGoAPIKeyEnv
+	openCodeAPIKeyEnv   = credentials.OpenCodeAPIKeyEnv
 
 	openCodeGoFieldPercent = "percent"
 	openCodeGoFieldReset   = "reset"
@@ -43,7 +44,8 @@ const (
 func OpenCodeGo(args []string, apiKey string, c client.HTTPClient) (string, error) {
 	apiKey = strings.TrimSpace(apiKey)
 	if apiKey == "" {
-		return "", fmt.Errorf("missing OpenCode Go API key; set %s (or %s)", openCodeGoAPIKeyEnv, openCodeAPIKeyEnv)
+		return "", credentialResolver.MissingKeyError("OpenCode Go", "opencode-go",
+			openCodeGoAPIKeyEnv, openCodeAPIKeyEnv)
 	}
 
 	fs := flag.NewFlagSet("opencode-go", flag.ContinueOnError)
@@ -109,28 +111,21 @@ func OpenCodeGo(args []string, apiKey string, c client.HTTPClient) (string, erro
 	return formatOpenCodeGoWindow(selected, usage.window(selected), *field)
 }
 
-// RunOpenCodeGo resolves the Go API key from the environment and prints the
-// selected value without a trailing newline, matching the display contract.
+// RunOpenCodeGo resolves the Go API key from the environment or the api-get
+// config file and prints the selected value without a trailing newline,
+// matching the display contract.
 func RunOpenCodeGo(args []string) error {
-	output, err := OpenCodeGo(args, resolveOpenCodeGoAPIKey(), defaultClient)
+	apiKey, err := credentialResolver.OpenCodeGoAPIKey()
+	if err != nil {
+		return err
+	}
+
+	output, err := OpenCodeGo(args, apiKey, defaultClient)
 	if err != nil {
 		return err
 	}
 	fmt.Print(strings.TrimRight(output, "\r\n"))
 	return nil
-}
-
-// resolveOpenCodeGoAPIKey reads the first non-empty Go key from the
-// environment. It intentionally does not read ~/.local/share/opencode/auth.json:
-// OpenCode v2 no longer updates that file, and the stale key it holds is
-// rejected by the usage endpoint.
-func resolveOpenCodeGoAPIKey() string {
-	for _, name := range []string{openCodeGoAPIKeyEnv, openCodeAPIKeyEnv} {
-		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 // fetchOpenCodeGoUsage requests and shapes the quota summary.
@@ -165,7 +160,7 @@ func fetchOpenCodeGoUsage(apiKey string, c client.HTTPClient) (*openCodeGoUsage,
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized:
-		return nil, fmt.Errorf("opencode-go API key was rejected (HTTP 401); check %s or %s", openCodeGoAPIKeyEnv, openCodeAPIKeyEnv)
+		return nil, fmt.Errorf("opencode-go API key was rejected (HTTP 401); check the key from %s, %s, or the api-get config file", openCodeGoAPIKeyEnv, openCodeAPIKeyEnv)
 	case http.StatusForbidden:
 		return nil, errors.New("this API key has no OpenCode Go subscription (HTTP 403)")
 	default:

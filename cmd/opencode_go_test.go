@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"api-get/internal/credentials"
 )
 
 // openCodeGoHTTPClient records the outgoing request and returns a canned response.
@@ -348,8 +350,10 @@ func TestOpenCodeGo_OversizedResponse_ReturnsError(t *testing.T) {
 }
 
 func TestRunOpenCodeGo_DedicatedEnvKeyWinsAndPrintsBareValue(t *testing.T) {
-	t.Setenv(openCodeGoAPIKeyEnv, "dedicated-go-key")
-	t.Setenv(openCodeAPIKeyEnv, "shared-opencode-key")
+	useCredentials(t, "[opencode-go]\napi_key = \"file-go-key\"\n", map[string]string{
+		credentials.OpenCodeGoAPIKeyEnv: "dedicated-go-key",
+		credentials.OpenCodeAPIKeyEnv:   "shared-opencode-key",
+	})
 
 	mock := &openCodeGoHTTPClient{resp: openCodeGoTestResponse(http.StatusOK,
 		`{"usage":{"monthly":{"percent":25,"resetsAt":"2026-12-31T00:00:00Z"}}}`)}
@@ -379,8 +383,10 @@ func TestRunOpenCodeGo_DedicatedEnvKeyWinsAndPrintsBareValue(t *testing.T) {
 }
 
 func TestRunOpenCodeGo_FallsBackToOpenCodeAPIKey(t *testing.T) {
-	t.Setenv(openCodeGoAPIKeyEnv, "")
-	t.Setenv(openCodeAPIKeyEnv, "shared-opencode-key")
+	useCredentials(t, "[opencode-go]\napi_key = \"file-go-key\"\n", map[string]string{
+		credentials.OpenCodeGoAPIKeyEnv: "",
+		credentials.OpenCodeAPIKeyEnv:   "shared-opencode-key",
+	})
 
 	mock := &openCodeGoHTTPClient{resp: openCodeGoTestResponse(http.StatusOK,
 		`{"usage":{"weekly":{"percent":29.7}}}`)}
@@ -403,9 +409,35 @@ func TestRunOpenCodeGo_FallsBackToOpenCodeAPIKey(t *testing.T) {
 	}
 }
 
-func TestRunOpenCodeGo_MissingKey_ReportsBothVariables(t *testing.T) {
-	t.Setenv(openCodeGoAPIKeyEnv, "")
-	t.Setenv(openCodeAPIKeyEnv, "")
+func TestRunOpenCodeGo_ConfigFileKeyIsUsed(t *testing.T) {
+	useCredentials(t, "# OpenCode Go quota key\n[opencode-go]\napi_key = \"file-go-key\"\n", nil)
+
+	mock := &openCodeGoHTTPClient{resp: openCodeGoTestResponse(http.StatusOK,
+		`{"usage":{"weekly":{"percent":29.7}}}`)}
+	original := defaultClient
+	defaultClient = mock
+	defer func() { defaultClient = original }()
+
+	var runErr error
+	stdout, _ := captureOutput(func() {
+		runErr = RunOpenCodeGo([]string{"--weekly"})
+	})
+	if runErr != nil {
+		t.Fatalf("RunOpenCodeGo() error = %v", runErr)
+	}
+	if stdout != "29.7" {
+		t.Errorf("stdout = %q, want %q", stdout, "29.7")
+	}
+	if got := mock.request.Header.Get("Authorization"); got != "Bearer file-go-key" {
+		t.Errorf("Authorization = %q, want the config-file key", got)
+	}
+}
+
+func TestRunOpenCodeGo_MissingKey_ReportsSourcesAndConfigPath(t *testing.T) {
+	configPath := useCredentials(t, "", map[string]string{
+		credentials.OpenCodeGoAPIKeyEnv: "",
+		credentials.OpenCodeAPIKeyEnv:   "",
+	})
 
 	mock := &openCodeGoHTTPClient{}
 	original := defaultClient
@@ -416,8 +448,15 @@ func TestRunOpenCodeGo_MissingKey_ReportsBothVariables(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error without a key")
 	}
-	if !strings.Contains(err.Error(), openCodeGoAPIKeyEnv) || !strings.Contains(err.Error(), openCodeAPIKeyEnv) {
-		t.Errorf("error = %v, want both environment variable names", err)
+	for _, want := range []string{
+		credentials.OpenCodeGoAPIKeyEnv,
+		credentials.OpenCodeAPIKeyEnv,
+		"[opencode-go]",
+		configPath,
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to mention %s", err, want)
+		}
 	}
 	if mock.calls != 0 {
 		t.Errorf("expected no HTTP request without a key, got %d", mock.calls)
@@ -425,7 +464,7 @@ func TestRunOpenCodeGo_MissingKey_ReportsBothVariables(t *testing.T) {
 }
 
 func TestRunOpenCodeGo_ErrorPropagatesWithoutOutput(t *testing.T) {
-	t.Setenv(openCodeGoAPIKeyEnv, "env-go-key")
+	useCredentials(t, "", map[string]string{credentials.OpenCodeGoAPIKeyEnv: "env-go-key"})
 
 	mock := &openCodeGoHTTPClient{resp: openCodeGoTestResponse(http.StatusForbidden, `{"error":{"type":"EntitlementError"}}`)}
 	original := defaultClient
